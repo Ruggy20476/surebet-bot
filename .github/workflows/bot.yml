@@ -3,6 +3,23 @@ name: Sure bet bot
 # Solo avvio manuale: il piano gratuito ha 500 richieste al mese.
 on:
   workflow_dispatch:
+    inputs:
+      mercato:
+        description: "Mercato da controllare"
+        type: choice
+        default: "Over/Under"
+        options:
+          - "Over/Under"
+          - "1X2"
+          - "Gol/NoGol"
+          - "Draw no bet"
+          - "Pari/Dispari"
+          - "Tutti"
+      pagine:
+        description: "Pagine da leggere (ognuna usa 1 richiesta)"
+        type: choice
+        default: "3"
+        options: ["1", "2", "3", "5"]
 
 jobs:
   run:
@@ -18,4 +35,5 @@ jobs:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
           TG_CHAT: ${{ secrets.TG_CHAT }}
-          TEST: "1"
+          PAGES: ${{ inputs.pagine || '3' }}
+          MARKET: ${{ inputs.mercato == '1X2' && '1x2' || inputs.mercato == 'Gol/NoGol' && 'btts' || inputs.mercato == 'Draw no bet' && 'dnb' || inputs.mercato == 'Pari/Dispari' && 'odd_even' || inputs.mercato == 'Tutti' && 'tutti' || 'ou' }}
