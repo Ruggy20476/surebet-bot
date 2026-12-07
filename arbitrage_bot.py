@@ -19,7 +19,9 @@ CHAT = os.environ.get("TG_CHAT", "")
 TEST = os.environ.get("TEST") == "1"
 
 SPORT = os.environ.get("SPORT", "calcio").strip()
-MARKET = os.environ.get("MARKET", "").strip()       # vuoto = tutti i mercati
+MARKET = os.environ.get("MARKET", "").strip()       # vuoto o "tutti" = tutti i mercati
+if MARKET.lower() in ("tutti", "all"):
+    MARKET = ""
 PAGES = int(os.environ.get("PAGES", "3"))            # pagine da 500 righe = richieste usate
 # Pezzi di nome (chiave) dei bookmaker su cui hai un conto
 BOOKS = [b.strip().lower() for b in os.environ.get(
@@ -49,6 +51,11 @@ NAMES_IT = {"HOME": "1", "DRAW": "X", "AWAY": "2", "OVER": "Over", "UNDER": "Und
             "YES": "Sì", "NO": "No", "GG": "Gol", "NG": "NoGol", "ODD": "Dispari", "EVEN": "Pari"}
 ORDER = ["HOME", "DRAW", "AWAY", "OVER", "UNDER", "YES", "NO", "GG", "NG", "ODD", "EVEN"]
 THREE_WAY_HINTS = ("1x2", "3way", "three", "esito")
+# Mercati considerati sicuri per le sure bet. Esclusi di proposito: statistiche
+# dei giocatori (regole diverse se il giocatore non gioca), totali squadra,
+# handicap, doppia chance, angoli e tiri (conteggi che possono differire).
+SAFE_MARKETS = {m.strip().lower() for m in os.environ.get(
+    "SAFE_MARKETS", "1x2,ou,btts,dnb,odd_even").split(",") if m.strip()}
 
 
 def tg(text):
@@ -150,6 +157,8 @@ def analyze(rows, stats):
         if n_books < 2:
             continue
         stats["confrontabili"] += 1
+        if str(row.get("market") or "").lower() not in SAFE_MARKETS:
+            continue
         labels = set(best)
         if labels not in VALID_SETS:
             continue
@@ -221,6 +230,8 @@ def main():
     if not KEY:
         sys.exit("Manca ODDS_API_KEY.")
 
+    if MARKET and MARKET.lower() not in SAFE_MARKETS:
+        print(f"Attenzione: il mercato {MARKET} non è tra quelli sicuri, non darà sure bet.")
     stats = {"righe": 0, "confrontabili": 0, "mercati_visti": Counter(),
              "exchange_visti": Counter()}
     arbs, total_rows, used = [], None, 0
@@ -251,8 +262,7 @@ def main():
     summary = (f"{stats['righe']} quote lette su {total_rows or '?'} disponibili, "
                f"{stats['confrontabili']} confrontabili tra i tuoi bookmaker, "
                f"{used} richieste usate.")
-    if USE_EXCHANGE and not any(k for (k, ok) in stats["exchange_visti"] if ok is not False):
-        summary += " Attenzione: nessuna quota Betfair Exchange giocabile in Italia nei dati letti."
+    summary = f"Mercato: {MARKET or 'tutti'}. " + summary
     if arbs:
         tg(f"Trovate {len(arbs)} possibili sure bet. {summary}\n"
            "Ricontrolla sempre le quote nelle app prima di puntare.")
