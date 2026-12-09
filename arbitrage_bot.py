@@ -30,7 +30,9 @@ BOOKS = [b.strip().lower() for b in os.environ.get(
 ).split(",") if b.strip()]
 MIN_PROFIT = float(os.environ.get("MIN_PROFIT", "0.3"))   # % minima
 MAX_PROFIT = float(os.environ.get("MAX_PROFIT", "8"))     # sopra = sospetta
-MAX_AGE_MIN = float(os.environ.get("MAX_AGE_MIN", "20"))  # quote più vecchie scartate
+MAX_AGE_MIN = float(os.environ.get("MAX_AGE_MIN", "5"))   # quote più vecchie scartate
+MAX_GAP_MIN = float(os.environ.get("MAX_GAP_MIN", "3"))   # distanza massima tra gli aggiornamenti delle quote usate
+ROUND_TO = float(os.environ.get("ROUND_TO", "0.5"))       # arrotonda le puntate (0.5 = 49,50 / 50,00; 1 = euro interi; 0 = no)
 MIN_START_MIN = float(os.environ.get("MIN_START_MIN", "10"))  # partite che iniziano troppo presto scartate
 TOTAL = float(os.environ.get("TOTAL", "100"))             # € da ripartire
 MAX_SHOWN = int(os.environ.get("MAX_SHOWN", "5"))
@@ -137,8 +139,8 @@ def analyze(rows, stats):
             if not isinstance(b, dict) or not book_ok(b):
                 continue
             upd = ts(b.get("last_update"))
-            if upd and now - upd > max_age:
-                continue
+            if upd is None or now - upd > max_age:
+                continue  # quota senza orario o troppo vecchia: potrebbe non esserci più
             outs = b.get("outcomes")
             if not isinstance(outs, dict):
                 continue
@@ -167,6 +169,9 @@ def analyze(rows, stats):
             continue  # manca il pareggio: non è una copertura completa
         if len({v[1] for v in best.values()}) < 2:
             continue  # tutte le quote migliori dallo stesso bookmaker
+        times = [v[2] for v in best.values()]
+        if (max(times) - min(times)).total_seconds() > MAX_GAP_MIN * 60:
+            continue  # quote lette in momenti troppo diversi
         s = sum(1 / v[0] for v in best.values())
         if s >= 1:
             continue
@@ -186,7 +191,28 @@ def analyze(rows, stats):
     return arbs
 
 
+def round_stakes(a):
+    """Puntate arrotondate (meno riconoscibili) e guadagno minimo reale."""
+    raw = [TOTAL / a["s"] / leg[1] for leg in a["legs"]]
+    if ROUND_TO <= 0:
+        stakes = raw
+    else:
+        stakes = [max(ROUND_TO, round(x / ROUND_TO) * ROUND_TO) for x in raw]
+    spent = sum(stakes)
+    worst = min(st * leg[1] for st, leg in zip(stakes, a["legs"])) - spent
+    return stakes, spent, worst
+
+
+def ago(upd, now):
+    if not upd:
+        return "ora sconosciuta"
+    m = int((now - upd).total_seconds() // 60)
+    return "aggiornata ora" if m < 1 else f"aggiornata {m} min fa"
+
+
 def format_arb(a):
+    now = datetime.now(timezone.utc)
+    stakes, spent, worst = round_stakes(a)
     ok = a["profit"] <= MAX_PROFIT
     head = ("SURE BET" if ok else "DA VERIFICARE (margine anomalo)") + f" +{a['profit']:.2f}%"
     when = ""
@@ -194,20 +220,19 @@ def format_arb(a):
         when = " (" + a["start"].astimezone(timezone(timedelta(hours=1))).strftime("%d/%m %H:%M") + ")"
     lines = [head, f"{a['title']}{when}", a["league"], "Mercato: " + a["market"]]
     has_ex = False
-    for label, eff, book, upd, quoted, ex in a["legs"]:
-        stake = TOTAL / a["s"] / eff
-        if ex:
-            has_ex = True
-            lines.append(f"- {label} su {book} (exchange, PUNTA non banca) a {eur(quoted)}: "
-                         f"punta € {eur(stake)}")
-        else:
-            lines.append(f"- {label} su {book} a {eur(quoted)}: punta € {eur(stake)}")
-    lines.append(f"Su € {eur(TOTAL)} incassi € {eur(TOTAL / a['s'])} in ogni caso.")
+    for stake, (label, eff, book, upd, quoted, ex) in zip(stakes, a["legs"]):
+        where = f"{book} (exchange, PUNTA non banca)" if ex else book
+        has_ex = has_ex or ex
+        lines.append(f"- {label} su {where} a {eur(quoted)}: punta € {eur(stake)} ({ago(upd, now)})")
+    lines.append(f"Spendi € {eur(spent)}, guadagno minimo € {eur(worst)} comunque vada.")
+    if worst <= 0:
+        lines.append("Con le puntate arrotondate il guadagno sparisce: non conviene.")
     if has_ex:
         lines.append(f"Calcolato con commissione exchange del {EX_COMMISSION*100:.0f}%. "
                      "Controlla che ci sia abbastanza liquidità a quella quota.")
     if not ok:
         lines.append("Margine troppo alto: di solito è un errore di quota, rischia di essere annullata.")
+    lines.append("Apri ENTRAMBE le app: se una quota è sparita o cambiata, non puntare.")
     return "\n".join(l for l in lines if l)
 
 
@@ -273,4 +298,3 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
