@@ -30,8 +30,8 @@ BOOKS = [b.strip().lower() for b in os.environ.get(
 ).split(",") if b.strip()]
 MIN_PROFIT = float(os.environ.get("MIN_PROFIT", "0.3"))   # % minima
 MAX_PROFIT = float(os.environ.get("MAX_PROFIT", "8"))     # sopra = sospetta
-MAX_AGE_MIN = float(os.environ.get("MAX_AGE_MIN", "5"))   # quote più vecchie scartate
-MAX_GAP_MIN = float(os.environ.get("MAX_GAP_MIN", "3"))   # distanza massima tra gli aggiornamenti delle quote usate
+MAX_AGE_MIN = float(os.environ.get("MAX_AGE_MIN", "2"))   # quote più vecchie scartate
+MAX_GAP_MIN = float(os.environ.get("MAX_GAP_MIN", "1"))   # distanza massima tra gli aggiornamenti delle quote usate
 ROUND_TO = float(os.environ.get("ROUND_TO", "0.5"))       # arrotonda le puntate (0.5 = 49,50 / 50,00; 1 = euro interi; 0 = no)
 MIN_START_MIN = float(os.environ.get("MIN_START_MIN", "10"))  # partite che iniziano troppo presto scartate
 TOTAL = float(os.environ.get("TOTAL", "100"))             # € da ripartire
@@ -297,5 +297,4 @@ def main():
         tg(f"Nessuna sure bet adesso. {summary}")
 
 
-if __name__ == "__main__":
-    main()
+main()
